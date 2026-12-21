@@ -57,9 +57,10 @@ Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 D
 ## 설치
 ### A. 받은 zip(앱)으로 설치 — 코드 서명은 ad-hoc, Apple 공증 없음
 1. 릴리스의 `Ledge-<버전>.zip`을 풀고 `Ledge.app`을 `~/Applications`로 옮깁니다. 이 위치에서 처음 실행하면 로그인 시 자동 실행이 한 번 켜집니다(메뉴에서 끌 수 있음).
-2. 처음 열 때 "확인되지 않은 개발자" 경고가 뜨면 **둘 중 하나**를 하세요.
-   - `Ledge.app`을 **우클릭 → 열기 → 열기**
-   - 터미널: `xattr -d com.apple.quarantine ~/Applications/Ledge.app`
+2. 처음 열 때 "확인되지 않은 개발자" 경고가 뜹니다. Ledge는 macOS 26 이상이 필요하므로 아래 방법을 씁니다(macOS 15 이상에서는 우클릭 → 열기 우회가 없어졌습니다).
+   - 앱을 **더블클릭해 경고를 한 번 띄운 뒤**, **시스템 설정 → 개인정보 보호 및 보안**을 열고 아래쪽의 **"그래도 열기"** → 확인.
+   - 비공식 대안(신뢰하는 출처일 때만, 3번으로 체크섬을 먼저 대조한 뒤): 터미널에서 `xattr -d com.apple.quarantine ~/Applications/Ledge.app`
+   - 이 방법은 Apple 문서 기준이며 **이 맥(macOS 27.0.1)에서는 아직 직접 확인하지 못했습니다.**
 3. `shasum -a 256 Ledge-<버전>.zip` 결과가 릴리스 설명의 체크섬과 같은지 확인하세요.
 
 ### B. 소스에서 빌드
@@ -95,8 +96,7 @@ Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 D
 기본은 캘린더(허용 시)만 씁니다. 날짜별 일정을 적은 구글 문서(링크 공유)를 읽게 하려면 `defaults write io.github.bbongtta.ledge scheduleDocID <문서ID>`로 문서 ID를 지정합니다. 본문에 "날짜별 일정"이 있는 문서만 사본으로 저장합니다(`~/Library/Application Support/DockMine/schedule.md`).
 
 ## 자주 묻는 질문
-**Q. 처음 열 때 "확인되지 않은 개발자" 경고가 떠요.** Apple 공증을 받지 않은 앱이라 정상입니다. 앱을 우클릭 → 열기 → 열기, 또는 `xattr -d com.apple.quarantine ~/Applications/Ledge.app`.
-
+**Q. 처음 열 때 경고가 떠요 ("확인되지 않은 개발자", "확인할 수 없습니다", "손상되었기 때문에 열 수 없습니다").** Apple 공증을 받지 않은 앱이라 정상이며, 문구는 이렇게 두 가지로 나올 수 있고 해결 방법은 같습니다(설치 단계 참고). 단, zip의 SHA-256이 릴리스 값과 다르면 열지 마세요.
 **Q. 어떤 권한을 줘야 하나요? 안 주면요?** 손쉬운 사용만 사실상 필요합니다. 화면 기록은 창 미리보기에 창 이미지를 보이는 데만 쓰이고, 캘린더는 다음 일정 칸을 켤 때만 묻습니다. 위 권한 표를 보세요.
 
 **Q. 순정 Dock이 사라졌어요 / 안 돌아와요.** 메뉴 막대의 "순정 Dock 복구 (DockMine 종료)"를 쓰거나, 앱이 꺼진 상태라면 `tools/restore-dock.sh`를 실행하세요.
@@ -164,7 +164,7 @@ Ledge hides the stock Dock and draws its own in the same place. On first launch 
 ### Requirements, install and build
 macOS 26+, Apple silicon (arm64); Xcode command line tools (`swiftc`) to build.
 
-**Install (prebuilt zip; ad-hoc signed, not notarized).** Unzip `Ledge-<version>.zip`, move `Ledge.app` to `~/Applications` (the first launch from there turns on launch-at-login once; you can turn it off in the menu), then bypass the "unidentified developer" warning with right-click → Open → Open, or `xattr -d com.apple.quarantine ~/Applications/Ledge.app`. Compare `shasum -a 256 Ledge-<version>.zip` with the checksum in the release notes.
+**Install (prebuilt zip; ad-hoc signed, not notarized).** Unzip `Ledge-<version>.zip` and move `Ledge.app` to `~/Applications` (the first launch from there turns on launch-at-login once; you can turn it off in the menu). Ledge needs macOS 26+, so on macOS 15+ the Gatekeeper steps are: double-click the app once to trigger the warning, then open System Settings → Privacy & Security, scroll to the bottom, click **"Open Anyway"** and confirm (right-click → Open no longer works for this on macOS 15+). `xattr -d com.apple.quarantine ~/Applications/Ledge.app` is an unofficial alternative — use it only for a source you trust, after comparing `shasum -a 256 Ledge-<version>.zip` with the checksum in the release notes. These steps follow Apple's documentation and are **not yet verified on this author's Mac**.
 
 **Build:** `./build.sh` (output `build/DockMine.app`; `DockMine` is the codename) or `./build.sh --install` (installs to `~/Applications/Ledge.app`). Signing is ad-hoc by default; use `SIGN_IDENTITY="Your Certificate" ./build.sh` to keep Accessibility permission across rebuilds.
 
@@ -184,7 +184,8 @@ Ledge only changes `autohide=true` and `autohide-delay=1000` via `defaults` and 
 **Optional schedule document:** by default only Calendar (if allowed) is used. To also read a link-shared Google Doc, run `defaults write io.github.bbongtta.ledge scheduleDocID <DOC_ID>`.
 
 ### FAQ
-- **"Unidentified developer" warning?** Expected for a non-notarized app: right-click → Open → Open, or `xattr -d com.apple.quarantine ~/Applications/Ledge.app`.
+- **"Unidentified developer" warning?** Expected for a non-notarized app. macOS 15+: open the app once, then System Settings → Privacy & Security → scroll down → "Open Anyway" → confirm. (Control-click → Open no longer bypasses this on macOS 15+.) `xattr -d com.apple.quarantine ~/Applications/Ledge.app` is an unofficial alternative — use it only for a source you trust, after checking the SHA-256 checksum. Not yet verified on this Mac (macOS 27.0.1); based on Apple's documentation.
+- **The warning says "damaged" instead of "cannot verify the developer"?** Both messages can appear for apps that are not notarized; the steps above are the same. If the zip's checksum does not match, do not open it.
 - **Which permissions do I need?** Practically only Accessibility; Screen Recording only adds window thumbnails; Calendar only matters if you enable next event.
 - **The stock Dock is missing.** Use "Restore stock Dock (quits Ledge)" in the menu, or run `tools/restore-dock.sh` if the app is not running.
 - **How do I uninstall?** Turn off "Launch at login" in the menu, choose "Restore stock Dock (quits Ledge)", move `Ledge.app` to the Trash, then delete `~/Library/Application Support/DockMine` and run `defaults delete io.github.bbongtta.ledge`.

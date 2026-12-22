@@ -108,7 +108,14 @@ final class DockModel: ObservableObject {
 
     // MARK: 저장·불러오기
     private func load() {
-        guard let data = try? Data(contentsOf: configURL), let c = try? JSONDecoder().decode(Config.self, from: data) else { return }
+        guard FileManager.default.fileExists(atPath: configURL.path) else { return }
+        guard let data = try? Data(contentsOf: configURL), let c = try? JSONDecoder().decode(Config.self, from: data) else {
+            // 아래 흐름이 config.json을 새로 쓰므로, 읽지 못한 파일은 옮겨 둔다
+            let backup = DockState.dir.appendingPathComponent("config.broken-\(Int(Date().timeIntervalSince1970)).json")
+            do { try FileManager.default.moveItem(at: configURL, to: backup) }
+            catch { NSLog("DockMine: 읽지 못한 설정 파일을 백업하지 못했습니다: \(error)") }
+            return
+        }
         imported = c.imported
         if let ps = c.profiles, !ps.isEmpty {
             profiles = ps
@@ -135,7 +142,7 @@ final class DockModel: ObservableObject {
     func save() {
         try? FileManager.default.createDirectory(at: DockState.dir, withIntermediateDirectories: true)
         let c = Config(profiles: profiles, activeID: activeID, pinned: nil, imported: true)
-        if let data = try? JSONEncoder().encode(c) { try? data.write(to: configURL) }
+        if let data = try? JSONEncoder().encode(c) { try? data.write(to: configURL, options: .atomic) }
     }
 
     private func makeDefaultProfile(entries: [Entry]) {

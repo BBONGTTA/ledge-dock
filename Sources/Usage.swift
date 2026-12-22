@@ -1,5 +1,4 @@
-// 사용량 데이터 (F4.4). Claude는 Claude Code 로그인 토큰으로 사용량 주소를 조회하고,
-// Codex는 Codex가 Mac에 남긴 세션 기록의 한도 값을 읽는다. 읽기 전용, 수치만 가져온다.
+// 사용량 데이터 (F4.4). Claude Code 로그인 토큰으로 사용량 주소를 조회한다. 읽기 전용, 수치만 가져온다.
 import Foundation
 import Combine
 
@@ -19,7 +18,6 @@ struct ToolUsage: Equatable {
 final class UsageStore: ObservableObject {
     static let shared = UsageStore()
     @Published private(set) var claude = ToolUsage()
-    @Published private(set) var codex = ToolUsage()
     @Published private(set) var loadedOnce = false
 
     private var lastFetch = Date.distantPast
@@ -27,6 +25,8 @@ final class UsageStore: ObservableObject {
     private var rateLimitStreak = 0
     private var fetching = false
     private let minInterval: TimeInterval = 60
+    /// 토큰이 실린 요청이 디스크 캐시에 남지 않게 한다
+    private let session = URLSession(configuration: .ephemeral)
 
     /// 패널이 열릴 때와 열려 있는 동안 1분마다 부른다. 닫혀 있으면 부르지 않는다.
     func refresh(force: Bool = false) {
@@ -60,7 +60,7 @@ final class UsageStore: ObservableObject {
         req.setValue("application/json", forHTTPHeaderField: "accept")
         req.timeoutInterval = 15
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             switch http.statusCode {
             case 200...299: break
@@ -132,59 +132,5 @@ enum ClaudeToken {
         guard p.terminationStatus == 0 else { return nil }
         let s = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return s.isEmpty ? nil : parse(Data(s.utf8))
-    }
-}
-
-/// Codex 한도: ~/.codex/sessions 의 가장 최근 기록에서 마지막 rate_limits 를 읽는다.
-enum CodexReader {
-    static func read() -> ToolUsage {
-        let root = URL(fileURLWithPath: NSHomeDirectory() + "/.codex/sessions")
-        guard FileManager.default.fileExists(atPath: root.path) else { return ToolUsage(error: "로그인 필요") }
-        var files: [(URL, Date)] = []
-        if let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) {
-            for case let u as URL in en where u.lastPathComponent.hasPrefix("rollout-") && u.pathExtension == "jsonl" {
-                let m = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                files.append((u, m))
-            }
-        }
-        for (u, _) in files.sorted(by: { $0.1 > $1.1 }).prefix(5) {
-            if let r = lastLimits(in: u) { return r }
-        }
-        return ToolUsage(error: "기록 없음")
-    }
-
-    private static func lastLimits(in url: URL) -> ToolUsage? {
-        guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? h.close() }
-        let size = (try? h.seekToEnd()) ?? 0
-        let chunk: UInt64 = 512 * 1024
-        try? h.seek(toOffset: size > chunk ? size - chunk : 0)
-        guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8) else { return nil }
-        for line in text.split(separator: "\n").reversed() where line.contains("\"rate_limits\"") {
-            guard let j = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                  let p = j["payload"] as? [String: Any],
-                  let rl = p["rate_limits"] as? [String: Any],
-                  rl["limit_id"] as? String == "codex" else { continue }
-            let wins = ["primary", "secondary"].compactMap { window(rl[$0] as? [String: Any]) }
-            // primary/secondary 의미는 고정이 아니므로 창 길이로 가른다(5시간 < 24시간 ≤ 주간)
-            let five = wins.first { $0.minutes < 1440 }?.info
-            let week = wins.first { $0.minutes >= 1440 }?.info
-            if five != nil || week != nil {
-                // 리셋 시각이 이미 지났으면 그 창은 새로 시작된 것(사용 0%)
-                return ToolUsage(five: fresh(five), week: fresh(week))
-            }
-        }
-        return nil
-    }
-    private static func fresh(_ l: LimitInfo?) -> LimitInfo? {
-        guard let l else { return nil }
-        if let r = l.resetsAt, r < Date() { return LimitInfo(percent: 0, resetsAt: nil) }
-        return l
-    }
-    private static func window(_ d: [String: Any]?) -> (minutes: Int, info: LimitInfo)? {
-        guard let d, let used = (d["used_percent"] as? NSNumber)?.doubleValue,
-              let m = (d["window_minutes"] as? NSNumber)?.intValue else { return nil }
-        let r = (d["resets_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
-        return (m, LimitInfo(percent: used, resetsAt: r))
     }
 }

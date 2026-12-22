@@ -84,6 +84,13 @@ Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 D
 - `defaults`로 `autohide=true`, `autohide-delay=1000`만 바꾸고, 원래 값은 `~/Library/Application Support/DockMine/state.env`에 저장합니다.
 - 정상 종료하면 원래 값으로 되돌리고, 강제 종료됐다면 다음 실행 때 가장 먼저 원복합니다.
 - **비상**: Dock이 안 보이면 저장소의 `tools/restore-dock.sh`를 실행하세요.
+- 스크립트가 없으면(zip으로 받은 경우) Ledge를 끄고 터미널에서 아래를 실행합니다. 원래 Dock 자동 숨김을 켜 두고 썼다면 첫 줄은 뺍니다.
+
+  ```sh
+  defaults write com.apple.dock autohide -bool false
+  defaults delete com.apple.dock autohide-delay
+  killall Dock
+  ```
 
 ## Claude 사용량 패널 — 무엇을 읽고 어디로 보내나요?
 - 화면 오른쪽 가장자리 가운데에 커서를 0.3초 대면 나오는 패널이 Claude의 5시간·주간 사용량(원형 게이지, 리셋까지 남은 시간)을 보여 줍니다.
@@ -188,6 +195,13 @@ Ledge only changes `autohide=true` and `autohide-delay=1000` via `defaults` and 
 - **The warning says "damaged" instead of "cannot verify the developer"?** Both messages can appear for apps that are not notarized; the steps above are the same. If the zip's checksum does not match, do not open it.
 - **Which permissions do I need?** Practically only Accessibility; Screen Recording only adds window thumbnails; Calendar only matters if you enable next event.
 - **The stock Dock is missing.** Use "Restore stock Dock (quits Ledge)" in the menu, or run `tools/restore-dock.sh` if the app is not running.
+- **No script (zip install)?** Quit Ledge and run the commands below. Skip the first line if you already had Dock auto-hide turned on before using Ledge.
+
+  ```sh
+  defaults write com.apple.dock autohide -bool false
+  defaults delete com.apple.dock autohide-delay
+  killall Dock
+  ```
 - **How do I uninstall?** Turn off "Launch at login" in the menu, choose "Restore stock Dock (quits Ledge)", move `Ledge.app` to the Trash, then delete `~/Library/Application Support/DockMine` and run `defaults delete io.github.bbongtta.ledge`.
 - **How do I reset settings?** Quit the app, run `defaults delete io.github.bbongtta.ledge` and delete `~/Library/Application Support/DockMine/config.json`; on next launch it re-imports from the stock Dock (the Shelf is kept separately in `shelf.json`).
 

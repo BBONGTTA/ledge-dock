@@ -89,6 +89,23 @@ struct DockView: View {
     }
 }
 
+/// 팝업이 열린 동안 Dock을 붙잡는다. 팝업이 열린 채 칸이 사라져도 잠금이 남지 않게 푼다.
+struct DockLock: ViewModifier {
+    let active: Bool
+    @State private var held = false
+    func body(content: Content) -> some View {
+        content
+            .onAppear { hold(active) }
+            .onChange(of: active) { _, v in hold(v) }
+            .onDisappear { hold(false) }
+    }
+    private func hold(_ v: Bool) {
+        guard v != held else { return }
+        held = v
+        DockModel.shared.uiLocks += v ? 1 : -1
+    }
+}
+
 struct DockDivider: View {
     @ObservedObject var model = DockModel.shared
     @ObservedObject var st = DockSettings.shared
@@ -203,7 +220,7 @@ struct ReorderDelegate: DropDelegate {
 
     func dropEntered(info: DropInfo) {
         model.dropEnter = (targetID, Date())
-        guard !isGroup, isEntry, let d = model.draggingID, d != targetID, model.entries.first(where: { $0.id == d })?.group == nil else { return }
+        guard !isGroup, isEntry, !info.hasItemsConforming(to: [.fileURL]), let d = model.draggingID, d != targetID, model.entries.first(where: { $0.id == d })?.group == nil else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.dwell) {
             if model.dropEnter?.target == targetID { model.groupHint = targetID }
         }
@@ -218,6 +235,8 @@ struct ReorderDelegate: DropDelegate {
         let dwelled = model.dropEnter.map { $0.target == targetID && Date().timeIntervalSince($0.at) >= Self.dwell } ?? false
         model.dropEnter = nil
         model.groupHint = nil
+        // 취소한 Dock 끌기의 ID가 남아 있어도 파일 끌어놓기는 파일로 처리한다
+        if info.hasItemsConforming(to: [.fileURL]) { model.draggingID = nil }
         if let d = model.draggingID {
             model.draggingID = nil
             let draggedIsGroup = model.entries.first(where: { $0.id == d })?.group != nil
@@ -301,7 +320,7 @@ struct GroupTile: View {
         .contentShape(Rectangle())
         .help(group.name)
         .onTapGesture { open.toggle() }
-        .onChange(of: open) { _, v in model.uiLocks += v ? 1 : -1 }
+        .modifier(DockLock(active: open))
         .onDrag {
             model.draggingID = group.id
             return NSItemProvider(object: group.id as NSString)
@@ -399,7 +418,7 @@ struct ShelfTile: View {
         .contentShape(Rectangle())
         .help("Shelf")
         .onTapGesture { open.toggle() }
-        .onChange(of: open) { _, v in model.uiLocks += v ? 1 : -1 }
+        .modifier(DockLock(active: open))
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
@@ -483,7 +502,7 @@ struct DownloadsTile: View {
         .contentShape(Rectangle())
         .help("다운로드")
         .onTapGesture { open.toggle() }
-        .onChange(of: open) { _, v in model.uiLocks += v ? 1 : -1 }
+        .modifier(DockLock(active: open))
         .onChange(of: dl.finishedTick) {
             withAnimation(.easeOut(duration: 0.22)) { offset = st.position.bounce }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { withAnimation(.easeIn(duration: 0.22)) { offset = .zero } }

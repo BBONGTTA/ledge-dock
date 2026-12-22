@@ -160,7 +160,6 @@ enum ScheduleDoc {
         let dateRe = try! NSRegularExpression(pattern: #"^(\d{1,2})월\s*(\d{1,2})일"#)
         let timeRe = try! NSRegularExpression(pattern: #"^(\d{1,2}):(\d{2})\s+(.+)$"#)
         let allDayRe = try! NSRegularExpression(pattern: #"^종일\s+(.+)$"#)
-        var daily: [(Int, Int, String)] = []
         var out: [Item] = []
         var section = ""            // "daily" 또는 "dates"
         var day: Date? = nil
@@ -196,12 +195,6 @@ enum ScheduleDoc {
             } else if section == "dates", let d = day, let m = allDayRe.firstMatch(in: l, range: full),
                       let st = cal.date(bySettingHour: 9, minute: 0, second: 0, of: d), let en = cal.date(bySettingHour: 23, minute: 59, second: 0, of: d) {
                 out.append(Item(title: ns.substring(with: m.range(at: 1)), start: st, end: en))
-            }
-        }
-        for off in 0..<8 {
-            guard let d = cal.date(byAdding: .day, value: off, to: cal.startOfDay(for: now)) else { continue }
-            for (h, mi, t) in daily {
-                if let st = cal.date(bySettingHour: h, minute: mi, second: 0, of: d) { out.append(Item(title: t, start: st, end: st.addingTimeInterval(30 * 60))) }
             }
         }
         return out
@@ -391,7 +384,7 @@ struct NowPlayingWidget: View {
             .help(i.map { "\($0.title)\($0.artist.map { " — " + $0 } ?? "")  (클릭: 재생/일시정지, 쓸기: 이전/다음)" } ?? "재생 중인 곡 없음")
             .onTapGesture { np.toggle() }
             .onLongPressGesture(minimumDuration: 0.5) { card = true }          // 길게 누르면 카드로 확장(F5.4)
-            .onChange(of: card) { _, v in model.uiLocks += v ? 1 : -1 }
+            .modifier(DockLock(active: card))
             .popover(isPresented: $card, arrowEdge: st.position.popoverEdge) { NowPlayingCard() }
             .gesture(DragGesture(minimumDistance: 20).onEnded { g in
                 let d = abs(g.translation.width) >= abs(g.translation.height) ? g.translation.width : g.translation.height
@@ -457,7 +450,7 @@ struct DevServersWidget: View {
         WidgetChip(symbol: "server.rack", image: nil, line1: "\(m.servers.count) running", line2: m.servers.first.map { ":\($0.port)" }, tint: .green)
             .contentShape(Rectangle())
             .onTapGesture { m.scan(); open.toggle() }
-            .onChange(of: open) { _, v in model.uiLocks += v ? 1 : -1 }
+            .modifier(DockLock(active: open))
             .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(m.servers) { s in

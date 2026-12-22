@@ -73,7 +73,7 @@ final class WindowReserver {
         var v: CFTypeRef?
         guard AXUIElementCopyAttributeValue(w, name as CFString, &v) == .success, let v, CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
         var out = zero
-        return AXValueGetValue(v as! AXValue, type, &out) ? out : nil
+        return withUnsafeMutablePointer(to: &out) { AXValueGetValue(v as! AXValue, type, $0) } ? out : nil
     }
     private func str(_ w: AXUIElement, _ name: String) -> String? {
         var v: CFTypeRef?

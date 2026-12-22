@@ -84,6 +84,13 @@ enum Actions {
         var err: NSDictionary?
         NSAppleScript(source: "tell application \"Finder\" to empty trash")?.executeAndReturnError(&err)
         TrashModel.shared.refresh()
+        // -128은 사용자가 Finder의 확인 창에서 취소한 경우
+        if let err, err[NSAppleScript.errorNumber] as? Int != -128 {
+            let f = NSAlert()
+            f.messageText = "휴지통을 비우지 못했습니다"
+            f.informativeText = "\(err[NSAppleScript.errorMessage] as? String ?? "")\n시스템 설정 → 개인정보 보호 및 보안 → 자동화에서 Finder 제어를 허용했는지 확인해 주세요."
+            f.runModal()
+        }
     }
 }
 

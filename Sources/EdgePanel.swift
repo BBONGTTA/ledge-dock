@@ -108,7 +108,9 @@ struct UsagePanelView: View {
 final class UsagePanelController {
     private let panel: NSPanel
     private let hosting = NSHostingView(rootView: UsagePanelView())
-    private let screen: NSScreen
+    private let initialScreen: NSScreen
+    /// 모니터를 바꾸면 처음 잡은 NSScreen은 낡은 값이라 주 화면을 다시 읽는다
+    private var screen: NSScreen { NSScreen.screens.first ?? initialScreen }
     private let st = DockSettings.shared
     private var shown = false
     private var showWork: DispatchWorkItem?
@@ -118,7 +120,7 @@ final class UsagePanelController {
     private var sharingSub: AnyCancellable?
 
     init(screen: NSScreen) {
-        self.screen = screen
+        initialScreen = screen
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 160),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = hosting

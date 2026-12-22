@@ -106,7 +106,7 @@ struct WindowPreviewModifier: ViewModifier {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: w)
                 } else if !h { closeSoon() }
             }
-            .onChange(of: open) { _, v in model.uiLocks += v ? 1 : -1 }
+            .modifier(DockLock(active: open))
             .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) {
                 if let app = item.app {
                     PreviewCard(app: app, loader: loader) { open = false }

@@ -9,7 +9,10 @@ final class DockPanel: NSPanel {
 }
 
 final class DockController {
-    let screen: NSScreen
+    let id: CGDirectDisplayID
+    private let initialScreen: NSScreen
+    /// 해상도·배치가 바뀌면 NSScreen 객체의 값은 갱신되지 않아 매번 다시 찾는다
+    var screen: NSScreen { NSScreen.screens.first { Self.displayID($0) == id } ?? initialScreen }
     let panel: DockPanel
     let hosting: NSHostingView<DockView>
     private(set) var shown = false
@@ -21,13 +24,13 @@ final class DockController {
     private let st = DockSettings.shared
     private let reserver = WindowReserver()
     private var fadeTimer: Timer?
-    var id: CGDirectDisplayID { Self.displayID(screen) }
     static func displayID(_ s: NSScreen) -> CGDirectDisplayID {
         (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
     }
 
     init(screen: NSScreen) {
-        self.screen = screen
+        id = Self.displayID(screen)
+        initialScreen = screen
         hosting = NSHostingView(rootView: DockView())
         panel = DockPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 80),
                           styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -132,6 +135,8 @@ final class DockController {
 
     func close() {
         fadeTimer?.invalidate(); monitors.forEach { NSEvent.removeMonitor($0) }; monitors = []
+        bag.removeAll()
+        reserver.configure(active: false, band: .zero, position: st.position)
         panel.orderOut(nil)
     }
 

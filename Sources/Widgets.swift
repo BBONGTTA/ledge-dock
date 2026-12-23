@@ -230,7 +230,6 @@ final class NextEventModel: ObservableObject {
         store.requestFullAccessToEvents { [weak self] ok, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.calendarOK = ok
                 if ok { NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: self.store, queue: .main) { _ in self.reload() } }
                 self.reload()
             }
@@ -239,6 +238,10 @@ final class NextEventModel: ObservableObject {
     }
     func reload() {
         let now = Date()
+        // 실행 중에 허용·해제가 바뀔 수 있다. 허용 전에 만든 저장소는 reset해야 일정이 보인다
+        let granted = EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        if granted && !calendarOK { store.reset() }
+        calendarOK = granted
         var cands: [(String, Date, Date)] = ScheduleDoc.items(now: now).filter { $0.end > now }.map { ($0.title, $0.start, $0.end) }
         if calendarOK {
             let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-3600), end: now.addingTimeInterval(7 * 86400), calendars: nil)

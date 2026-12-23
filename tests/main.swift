@@ -156,4 +156,57 @@ for bad in ["", "PID=1\nAUTOHIDE=1\n", "AUTOHIDE=1\nDELAY=2\n", "PID=1\nAUTOHIDE
     expect(DockState.parseState(), nil, "damaged state \(bad.debugDescription)")
 }
 
+try! Data([0xff, 0xfe, 0x00]).write(to: DockState.file)
+expect(DockState.parseState(), nil, "binary state")
+
+// MARK: 손상·누락된 저장 파일
+
+try! Data([0xff, 0xfe, 0xff]).write(to: ScheduleDoc.cacheURL)
+expect(ScheduleDoc.items().count, 0, "binary schedule")
+
+let shelfURL = DockState.dir.appendingPathComponent("shelf.json")
+expect(ShelfModel().paths, [], "no shelf file")
+for bad in ["", "[\"/a\"", "{}", "[1]"] {
+    write(bad, to: shelfURL)
+    expect(ShelfModel().paths, [], "damaged shelf \(bad.debugDescription)")
+}
+ShelfModel().add(URL(fileURLWithPath: a))
+expect(ShelfModel().paths, [a], "shelf recovers and persists")
+
+func brokenConfigs() -> [URL] {
+    try! FileManager.default.contentsOfDirectory(at: DockState.dir, includingPropertiesForKeys: nil)
+        .filter { $0.lastPathComponent.hasPrefix("config.broken-") }
+}
+try! FileManager.default.removeItem(at: configURL)
+expect(DockModel().profiles.count, 1, "no config")
+expect(brokenConfigs().count, 0, "nothing to back up")
+write("{\"profiles\":[", to: configURL)
+expect(DockModel().profiles.count, 1, "damaged config")
+expect(brokenConfigs().map { try! String(contentsOf: $0, encoding: .utf8) }, ["{\"profiles\":["], "damaged config kept")
+
+// MARK: 사용량 데이터 원본 (키체인·네트워크 없이)
+
+let credDir = testHome.appendingPathComponent(".claude")
+let cred = credDir.appendingPathComponent(".credentials.json")
+precondition(ClaudeToken.read() == nil, "no credentials")
+try! FileManager.default.createDirectory(at: credDir, withIntermediateDirectories: true)
+for bad in ["", "{", "[]", "{}", #"{"claudeAiOauth":1}"#, #"{"claudeAiOauth":{"accessToken":""}}"#, #"{"claudeAiOauth":{"accessToken":5}}"#] {
+    write(bad, to: cred)
+    precondition(ClaudeToken.read() == nil, "damaged credentials \(bad)")
+}
+for (expiry, expired) in [(#","expiresAt":1"#, true), (#","expiresAt":99999999999999"#, false), ("", false), (#","expiresAt":"x""#, false)] {
+    write(#"{"claudeAiOauth":{"accessToken":"fake"\#(expiry)}}"#, to: cred)
+    expect(ClaudeToken.read()?.expired, expired, "expiry \(expiry)")
+}
+
+MainActor.assumeIsolated {
+    for bad: Any? in [nil, NSNull(), "x", [String: Any](), ["utilization": "50"], ["utilization": NSNull()]] {
+        expect(UsageStore.limit(bad), nil, "odd limit \(String(describing: bad))")
+    }
+    expect(UsageStore.limit(["utilization": 150, "resets_at": "soon"]), LimitInfo(percent: 150, resetsAt: nil), "bad date")
+    for s in ["2027-01-15T08:00:00Z", "2027-01-15T08:00:00.000+00:00"] {
+        expect(UsageStore.limit(["utilization": 1, "resets_at": s])?.resetsAt, Date(timeIntervalSince1970: 1_800_000_000), "date \(s)")
+    }
+}
+
 print("모든 시험 통과")

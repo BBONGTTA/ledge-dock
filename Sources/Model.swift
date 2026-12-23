@@ -444,7 +444,7 @@ final class ShelfModel: ObservableObject {
     }
     private func save() {
         try? FileManager.default.createDirectory(at: DockState.dir, withIntermediateDirectories: true)
-        if let d = try? JSONEncoder().encode(paths) { try? d.write(to: url) }
+        if let d = try? JSONEncoder().encode(paths) { try? d.write(to: url, options: .atomic) }
     }
     func add(_ u: URL) {
         let p = u.standardizedFileURL.path

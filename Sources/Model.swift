@@ -302,17 +302,19 @@ final class DockModel: ObservableObject {
 
     func entryIndex(_ id: String) -> Int? { entries.firstIndex { $0.id == id } }
 
-    /// 앱 또는 그룹을 target 앞으로 옮긴다. 줄에 없던 앱이면 새로 고정한다.
+    /// 앱 또는 그룹을 target 자리로 옮긴다: 뒤로 끌면 target 뒤, 그 밖에는 앞. 줄에 없던 앱이면 새로 고정한다.
     func move(_ id: String, before target: String) {
         guard id != target else { return }
+        var after = 0
+        if let from = entryIndex(id), let to = entryIndex(target), from < to { after = 1 }
         if let g = entries.first(where: { $0.id == id })?.group {
             var out = entries.filter { $0.id != id }
-            let t = out.firstIndex { $0.id == target } ?? out.count
+            let t = out.firstIndex { $0.id == target }.map { $0 + after } ?? out.count
             out.insert(.grp(g), at: t)
             entries = out
         } else {
             removeApp(id)
-            let t = entryIndex(target) ?? entries.count
+            let t = entryIndex(target).map { $0 + after } ?? entries.count
             entries.insert(.app(id), at: t)
         }
     }
@@ -393,8 +395,10 @@ final class DockModel: ObservableObject {
 
     // MARK: 배지 (순정 Dock의 접근성 정보에서 읽는다, 손쉬운 사용 필요)
     func refreshBadges() {
-        accessibilityOK = AXIsProcessTrusted()
-        guard accessibilityOK else { if !badges.isEmpty { badges = [:] }; return }
+        let trusted = AXIsProcessTrusted()
+        // @Published는 같은 값을 넣어도 Dock 전체를 다시 그리게 한다
+        if accessibilityOK != trusted { accessibilityOK = trusted }
+        guard trusted else { if !badges.isEmpty { badges = [:] }; return }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let result = Self.readBadges()
             DispatchQueue.main.async {
@@ -452,7 +456,7 @@ final class ShelfModel: ObservableObject {
 
 // MARK: - 다운로드 폴더 스택 (F1.6)
 
-struct DLFile: Identifiable {
+struct DLFile: Identifiable, Equatable {
     let id: URL
     let url: URL
     let name: String
@@ -477,6 +481,7 @@ final class DownloadsModel: ObservableObject {
         refresh()
         watch()
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.refresh() }
+        timer?.tolerance = 0.5
     }
 
     private func watch() {
@@ -493,10 +498,10 @@ final class DownloadsModel: ObservableObject {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isHiddenKey]
         guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
                                                                       options: [.skipsHiddenFiles]) else {
-            accessible = false
+            if accessible { accessible = false }
             return
         }
-        accessible = true
+        if !accessible { accessible = true }
         let list = urls.compactMap { u -> DLFile? in
             let v = try? u.resourceValues(forKeys: Set(keys))
             return DLFile(id: u, url: u, name: u.lastPathComponent, date: v?.contentModificationDate ?? .distantPast,
@@ -505,7 +510,8 @@ final class DownloadsModel: ObservableObject {
         let now = list.contains { $0.temp }
         if inProgress && !now { finishedTick += 1 }
         if inProgress != now { inProgress = now }
-        files = Array(list.prefix(300))
+        let top = Array(list.prefix(300))
+        if files != top { files = top }
     }
 }
 
@@ -518,6 +524,7 @@ final class TrashModel: ObservableObject {
     init() {
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
+        timer?.tolerance = 1
     }
     func refresh() {
         let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").path

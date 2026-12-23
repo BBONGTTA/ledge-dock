@@ -162,6 +162,8 @@ struct AppIconView: View {
         .offset(offset)
         .contentShape(Rectangle())
         .help(item.app == nil ? item.name : "")
+        .accessibilityElement(children: .ignore).accessibilityLabel(item.name).accessibilityValue(model.badges[item.id].map { "알림 \($0)" } ?? "").accessibilityAddTraits(.isButton)
+        .accessibilityAction { Actions.activate(item) }
         .modifier(WindowPreviewModifier(item: item))
         .onTapGesture { Actions.activate(item) }
         .onChange(of: model.bounce[item.id] ?? 0) { bounceNow() }
@@ -198,6 +200,7 @@ struct AppIconView: View {
     }
 
     private func bounceNow() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         for i in 0..<3 {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.5) {
                 if let a = item.app, a.isActive { return }
@@ -319,6 +322,8 @@ struct GroupTile: View {
             .opacity(model.groupHint == group.id ? 1 : 0).padding(-3))
         .contentShape(Rectangle())
         .help(group.name)
+        .accessibilityElement(children: .ignore).accessibilityLabel(group.name).accessibilityValue(nums.isEmpty ? "" : "알림 \(nums.reduce(0, +))").accessibilityAddTraits(.isButton)
+        .accessibilityAction { open.toggle() }
         .onTapGesture { open.toggle() }
         .modifier(DockLock(active: open))
         .onDrag {
@@ -417,6 +422,8 @@ struct ShelfTile: View {
         }
         .contentShape(Rectangle())
         .help("Shelf")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Shelf").accessibilityValue("\(shelf.paths.count)개").accessibilityAddTraits(.isButton)
+        .accessibilityAction { open.toggle() }
         .onTapGesture { open.toggle() }
         .modifier(DockLock(active: open))
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
@@ -459,7 +466,8 @@ struct ShelfCard: View {
                                 if !exists { Text("없음").font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer(minLength: 0)
-                            Button { shelf.remove(p) } label: { Image(systemName: "xmark.circle.fill") }
+                            Button { shelf.remove(p) } label: { Image(systemName: "xmark.circle.fill").frame(width: 20, height: 20).contentShape(Rectangle()) }
+                                .accessibilityLabel("목록에서 빼기")
                                 .buttonStyle(.plain).foregroundStyle(.secondary)
                         }
                         .opacity(exists ? 1 : 0.6)
@@ -501,9 +509,12 @@ struct DownloadsTile: View {
         .offset(offset)
         .contentShape(Rectangle())
         .help("다운로드")
+        .accessibilityElement(children: .ignore).accessibilityLabel("다운로드").accessibilityValue(dl.inProgress ? "받는 중" : "").accessibilityAddTraits(.isButton)
+        .accessibilityAction { open.toggle() }
         .onTapGesture { open.toggle() }
         .modifier(DockLock(active: open))
         .onChange(of: dl.finishedTick) {
+            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
             withAnimation(.easeOut(duration: 0.22)) { offset = st.position.bounce }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { withAnimation(.easeIn(duration: 0.22)) { offset = .zero } }
         }
@@ -586,6 +597,8 @@ struct TrashTile: View {
         }
         .contentShape(Rectangle())
         .help("휴지통")
+        .accessibilityElement(children: .ignore).accessibilityLabel("휴지통").accessibilityValue(trash.state.map { $0 ? "가득 참" : "비어 있음" } ?? "상태를 알 수 없음").accessibilityAddTraits(.isButton)
+        .accessibilityAction { NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")) }
         .onTapGesture { NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")) }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {

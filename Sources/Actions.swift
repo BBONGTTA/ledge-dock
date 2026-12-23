@@ -28,10 +28,22 @@ enum Actions {
         }
     }
 
+    /// 화면에 보이는 일반 창이 있는가(손쉬운 사용 권한 없이도 된다)
+    static func hasVisibleWindow(_ pid: pid_t) -> Bool {
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        return list.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid, (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { return false }
+            return (b["Width"] ?? 0) > 60 && (b["Height"] ?? 0) > 60
+        }
+    }
+
     /// 순정 Dock과 같은 클릭 동작
     static func activate(_ item: DockItem) {
         if let app = item.app {
-            if app.isActive && !axWindows(app.processIdentifier).contains(where: isMinimized) { return }   // 이미 맨 앞
+            // 이미 맨 앞
+            if app.isActive && !axWindows(app.processIdentifier).contains(where: isMinimized) && hasVisibleWindow(app.processIdentifier) { return }
             unminimizeAll(app.processIdentifier)
         } else if !FileManager.default.fileExists(atPath: item.url.path) {
             let a = NSAlert()
@@ -96,9 +108,9 @@ enum Actions {
 
 extension Actions {
     /// 바탕화면의 설치 파일(dmg·pkg 등)과 스크린샷·화면 기록 파일을 찾는다
-    static func desktopClutter() -> [URL] {
+    static func desktopClutter() throws -> [URL] {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
         let installers: Set<String> = ["dmg", "pkg", "mpkg", "iso"]
         let shotPrefix = ["스크린샷", "Screenshot", "화면 기록", "Screen Recording"]
         let shotExt: Set<String> = ["png", "jpg", "jpeg", "heic", "mov", "mp4"]
@@ -110,8 +122,15 @@ extension Actions {
 
     /// 바탕화면 정리: 찾은 파일을 확인받고 휴지통으로 옮긴다(휴지통에서 되돌릴 수 있다)
     static func cleanDesktop() {
-        let list = desktopClutter()
         NSApp.activate(ignoringOtherApps: true)
+        let list: [URL]
+        do { list = try desktopClutter() } catch {
+            let a = NSAlert()
+            a.messageText = "바탕화면을 읽을 수 없습니다"
+            a.informativeText = "\(error.localizedDescription)\n시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 Ledge의 바탕화면 접근을 허용해 주세요."
+            a.runModal()
+            return
+        }
         if list.isEmpty {
             let a = NSAlert()
             a.messageText = "정리할 파일이 없습니다"

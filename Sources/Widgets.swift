@@ -278,9 +278,14 @@ final class DevServersModel: ObservableObject {
         if DockSettings.shared.isOn(.dev) {
             guard timer == nil else { return }
             scan()
-            timer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in self?.scan() }
+            timer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in
+                // lsof는 비싸서 Dock이 보일 때만 돌린다. 숨어 있던 동안의 변화는 보일 때 다시 읽는다
+                if (NSApp.delegate as? AppDelegate)?.controllers.contains(where: { $0.shown }) == true { self?.scan() }
+            }
+            timer?.tolerance = 1
         } else { timer?.invalidate(); timer = nil; servers = [] }
     }
+    func scanIfEnabled() { if timer != nil { scan() } }
     func scan() {
         q.async { [weak self] in
             let p = Process()
@@ -360,9 +365,12 @@ struct NowPlayingCard: View {
                 if let a = np.info?.artist { Text(a).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer(minLength: 4)
                 HStack(spacing: 22) {
-                    Button { np.prev() } label: { Image(systemName: "backward.fill") }
-                    Button { np.toggle() } label: { Image(systemName: np.info?.playing == true ? "pause.fill" : "play.fill").font(.system(size: 22)) }
-                    Button { np.next() } label: { Image(systemName: "forward.fill") }
+                    Button { np.prev() } label: { Image(systemName: "backward.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                        .accessibilityLabel("이전 곡")
+                    Button { np.toggle() } label: { Image(systemName: np.info?.playing == true ? "pause.fill" : "play.fill").font(.system(size: 22)).frame(width: 28, height: 28).contentShape(Rectangle()) }
+                        .accessibilityLabel(np.info?.playing == true ? "일시정지" : "재생")
+                    Button { np.next() } label: { Image(systemName: "forward.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                        .accessibilityLabel("다음 곡")
                 }
                 .buttonStyle(.plain).font(.system(size: 17))
             }
@@ -421,7 +429,7 @@ struct CalendarWidget: View {
                         if let note { Text(note).font(.system(size: 11, weight: .semibold)).lineLimit(1) }
                         ForEach(Array(events.prefix(3).enumerated()), id: \.offset) { _, e in
                             HStack(spacing: 4) {
-                                Text(Self.when(e.start, now: tick)).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit()
+                                Text(Self.when(e.start, now: tick)).font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
                                 Text(e.title).font(.system(size: 10, weight: .semibold)).lineLimit(1)
                             }
                         }

@@ -18,6 +18,7 @@ final class KeyboardLock: ObservableObject {
 
     private func showOverlay() {
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 150), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.worksWhenModal = true     // 확인 대화상자가 떠 있어도 해제 버튼이 눌리게
         p.contentView = NSHostingView(rootView: KeyboardUnlockView())
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
         p.level = .screenSaver
@@ -45,7 +46,7 @@ final class KeyboardLock: ObservableObject {
             NSApp.activate(ignoringOtherApps: true)
             let a = NSAlert()
             a.messageText = "키보드를 잠글 수 없습니다"
-            a.informativeText = "손쉬운 사용 허용이 필요합니다. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 DockMine을 켜 주세요."
+            a.informativeText = "손쉬운 사용 허용이 필요합니다. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 Ledge를 켜 주세요."
             a.runModal()
             return
         }
@@ -57,11 +58,15 @@ final class KeyboardLock: ObservableObject {
         showOverlay()
         remaining = Self.limit
         DockModel.shared.uiLocks += 1                 // 잠긴 동안 독이 숨지 않게(해제 칸이 보이도록)
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        // 메뉴·모달이 열려 있어도 자동 해제가 멈추지 않게 common 모드에 넣는다
+        let deadline = Date().addingTimeInterval(TimeInterval(Self.limit))
+        let t1 = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.remaining -= 1
-            if self.remaining <= 0 { self.unlock() }
+            self.remaining = max(0, Int(deadline.timeIntervalSinceNow.rounded(.up)))
+            if self.remaining == 0 { self.unlock() }
         }
+        RunLoop.main.add(t1, forMode: .common)
+        timer = t1
     }
 
     func unlock() {
@@ -114,6 +119,8 @@ struct KeyboardLockTile: View {
         }
         .contentShape(Rectangle())
         .help(kb.locked ? "키보드 잠금 중 — 화면 가운데 버튼으로 해제" : "키보드 잠금(닦을 때) — 트랙패드는 계속 됩니다")
+        .accessibilityElement(children: .ignore).accessibilityLabel(kb.locked ? "키보드 잠금 중" : "키보드 잠금").accessibilityAddTraits(.isButton)
+        .accessibilityAction { kb.toggle() }
         .onTapGesture { kb.toggle() }
     }
 }

@@ -72,14 +72,15 @@ struct UsageRing: View {
                 Text(info == nil ? "–" : "\(Int(p.rounded()))").font(.system(size: 10, weight: .semibold).monospacedDigit())
             }
             .frame(width: 32, height: 32)
-            Text(label).font(.system(size: 8)).foregroundStyle(.secondary)
-            Text(info?.resetsAt == nil ? "–" : remaining(info?.resetsAt)).font(.system(size: 8).monospacedDigit()).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(info?.resetsAt == nil ? "–" : remaining(info?.resetsAt)).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
             if showClock, let d = info?.resetsAt {
-                Text(String(format: "%02d:%02d 리셋", Calendar.current.component(.hour, from: d), Calendar.current.component(.minute, from: d))).font(.system(size: 8).monospacedDigit()).foregroundStyle(.secondary)
+                Text(String(format: "%02d:%02d 리셋", Calendar.current.component(.hour, from: d), Calendar.current.component(.minute, from: d))).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
             }
         }
-        .frame(width: 44)
+        .frame(width: 56)
         .opacity(dim ? 0.45 : 1)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -91,7 +92,7 @@ struct UsagePanelView: View {
         let u = store.claude
         VStack(spacing: 8) {
             // AI 이름표(다른 AI가 늘면 칸마다 하나씩)
-            Text("Claude").font(.system(size: 9, weight: .semibold)).foregroundStyle(.orange)
+            Text("Claude").font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
                 .opacity(u.stale ? 0.45 : 1)
             UsageRing(label: "5시간", info: u.five, dim: u.stale, showClock: true)
             UsageRing(label: "주간", info: u.week, dim: u.stale)
@@ -122,6 +123,9 @@ final class UsagePanelController {
     private var timer: Timer?
     private var monitors: [Any] = []
     private var sharingSub: AnyCancellable?
+    private var peekWork: DispatchWorkItem?   // 한도 알림으로 잠깐 띄운 동안
+    private var alertSub: AnyCancellable?
+    private var alertTimer: Timer?
 
     init(screen: NSScreen) {
         initialScreen = screen
@@ -145,6 +149,52 @@ final class UsagePanelController {
         let mask: NSEvent.EventTypeMask = [.mouseMoved]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in self?.mouseChanged() }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] e in self?.mouseChanged(); return e }) { monitors.append(m) }
+        watchLimits()
+    }
+
+    /// 패널이 닫혀 있어도 지점을 알아챌 수 있게 10분마다 조회한다(사용량 위젯이 켜져 있을 때만)
+    private func watchLimits() {
+        Task { @MainActor [weak self] in
+            self?.alertSub = UsageStore.shared.$claude.sink { [weak self] u in self?.checkLimits(u) }
+            if self?.st.isOn(.usage) == true { UsageStore.shared.refresh() }
+        }
+        alertTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+            guard self?.st.isOn(.usage) == true else { return }
+            Task { @MainActor in UsageStore.shared.refresh() }
+        }
+    }
+
+    private func checkLimits(_ u: ToolUsage) {
+        // 화면이 꺼졌거나 잠겨 있으면(화면 보호기 포함) 기록하지 않고 다음 조회에서 다시 본다
+        guard st.isOn(.usage), !u.stale, CGDisplayIsAsleep(CGMainDisplayID()) == 0, !Self.screenHidden else { return }
+        var crossed = false
+        for (window, info) in [(LimitAlert.Window.fiveHour, u.five), (.weekly, u.week)] {
+            guard let info, let reset = info.resetsAt else { continue }
+            var alert = LimitAlert.load(window)
+            if alert.update(percent: info.percent, resetsAt: reset, thresholds: window.thresholds) { crossed = true }
+            alert.save(window)
+        }
+        // 새 값이 패널에 그려진 뒤에 띄운다
+        if crossed { DispatchQueue.main.async { [weak self] in self?.peek() } }
+    }
+
+    private static var screenHidden: Bool {
+        let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+        return locked || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.ScreenSaver.Engine").isEmpty
+    }
+
+    private func peek() {
+        guard !shown else { return }
+        NSLog("DockMine: 한도 알림으로 사용량 패널을 띄움")
+        show()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.peekWork = nil
+            // 커서가 가만히 올라가 있으면 닫지 않는다(벗어나면 평소처럼 닫힘)
+            if !self.panel.frame.insetBy(dx: -14, dy: -14).contains(NSEvent.mouseLocation) { self.hide() }
+        }
+        peekWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
     }
 
     /// Dock이 오른쪽에 있으면 패널은 왼쪽으로 옮겨진다(F4.4 충돌 규칙)
@@ -183,6 +233,11 @@ final class UsagePanelController {
             } else { showWork?.cancel(); showWork = nil }
         } else {
             let keep = panel.frame.insetBy(dx: -14, dy: -14)
+            if peekWork != nil {
+                // 알림으로 떠 있을 때는 커서를 올려야 평소 동작(벗어나면 닫힘)으로 넘어간다
+                guard keep.contains(loc) else { return }
+                peekWork?.cancel(); peekWork = nil
+            }
             if keep.contains(loc) { hideWork?.cancel(); hideWork = nil }
             else if hideWork == nil {
                 let w = DispatchWorkItem { [weak self] in self?.hideWork = nil; self?.hide() }
@@ -210,6 +265,7 @@ final class UsagePanelController {
     func hide() {
         guard shown else { return }
         shown = false
+        peekWork?.cancel(); peekWork = nil
         timer?.invalidate(); timer = nil
         NSAnimationContext.runAnimationGroup { c in
             c.duration = 0.2

@@ -7,7 +7,7 @@
 Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 Dock을 띄우는 Dock 대체 앱입니다. 순정 Dock의 고정 앱과 다운로드 폴더를 처음 한 번 가져오고, 그 뒤로는 Ledge 자체 목록을 씁니다. 앱 그룹, 파일 임시 보관(Shelf), 프로필, 지금 재생·다음 일정·개발 서버 칸, 창 미리보기, Claude 사용량 패널을 더했습니다.
 
 ## 처음 켜면 이렇게 보입니다
-- **메뉴 막대**에 `dock.rectangle` 모양 아이콘이 생깁니다. 메뉴에는 프로필 목록, 설정…, Dock 보이기, 로그인 시 자동 실행, 순정 Dock 복구(Ledge 종료), 종료가 있습니다. 손쉬운 사용 허용이 없으면 맨 위에 "⚠ 손쉬운 사용 허용 필요"가 보입니다.
+- **메뉴 막대**에 `dock.rectangle` 모양 아이콘이 생깁니다. 메뉴에는 프로필 목록, 설정…, Dock 보이기, 로그인 시 자동 실행, 순정 Dock 복구(Ledge 종료), Ledge 종료가 있습니다. 손쉬운 사용 허용이 없으면 맨 위에 경고 아이콘과 함께 "손쉬운 사용 허용 필요…"가 보입니다.
 - **Dock**은 기본값이 **화면 아래, 떠 있는 레이아웃(유리 질감), 자동 숨김 켜짐, 아이콘 크기 48pt**입니다. 자동 숨김이 켜져 있으므로 평소에는 보이지 않고, 아래 가장자리에 커서를 대면 올라옵니다. 바로 보고 싶으면 메뉴의 "Dock 보이기"나 ⌃⌥D를 쓰세요.
 - Dock 안에는 앞쪽에 고정 앱 아이콘들이, 뒤쪽에는 지금 재생·개발 서버 같은 칸과 다운로드 폴더, 휴지통이 있습니다. 앱 아이콘에는 배지(알림 숫자)가 표시됩니다. 프로필 이름은 처음에 "기본"입니다.
 - 기본으로 켜진 위젯은 **지금 재생, 개발 서버 목록, 사용량 패널**이고, **다음 일정은 꺼져** 있습니다.
@@ -48,7 +48,7 @@ Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 D
 | ⌃⌥1 ~ ⌃⌥9 | 프로필 전환 |
 | ⌃⌥D | Dock 보이기/숨기기 |
 | ⌘, | 설정 열기 |
-| ⌘Q | **앱 종료가 아니라 설정 창만 닫기**(종료는 메뉴 막대의 "종료") |
+| ⌘Q | **앱 종료가 아니라 설정 창만 닫기**(종료는 메뉴 막대의 "Ledge 종료") |
 | ⌘W | 창 닫기 |
 
 ## 요구 사항
@@ -69,6 +69,8 @@ Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 D
 ./build.sh --install  # ~/Applications/Ledge.app 에 설치(실행 중이면 끄고 교체)
 ```
 서명은 기본이 ad-hoc입니다. 고정 인증서가 있으면 `SIGN_IDENTITY="인증서 이름" ./build.sh`로 서명하세요(다시 빌드해도 손쉬운 사용 허용이 유지됩니다).
+
+시험: `tests/run.sh` — 순수 로직 회귀 시험(임시 폴더만 쓰고 창·Dock 설정은 건드리지 않음).
 
 ## 권한
 | 권한 | 용도 | 없으면 |
@@ -97,7 +99,11 @@ Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 D
 - 이를 위해 **Claude Code가 이미 저장해 둔 로그인(OAuth) 토큰을 읽습니다**: 먼저 `~/.claude/.credentials.json`, 없으면 macOS 키체인의 `Claude Code-credentials` 항목(`/usr/bin/security` 사용). 토큰을 읽기만 하고 갱신은 Claude Code가 합니다.
 - 토큰은 **`https://api.anthropic.com/api/oauth/usage` 에 보내는 요청의 Authorization 헤더에만** 쓰입니다. 파일·디스크·로그에 저장하지 않고 다른 곳으로 보내지 않습니다(소스: `Sources/Usage.swift`).
 - 이 주소는 **공식 문서가 없는 비공식(내부) API**입니다. 예고 없이 바뀌거나 막힐 수 있고, 이 앱을 쓰는 것이 Anthropic의 약관에 맞는지는 사용자가 판단해야 합니다.
-- 패널이 열려 있을 때만 1분마다 조회하며, 429를 받으면 `Retry-After`만큼 쉽니다. 쓰고 싶지 않으면 설정 → 위젯 탭에서 **"사용량 패널(가장자리)"를 끄세요**(기본은 켜짐).
+- 패널이 열려 있을 때는 1분마다, 닫혀 있어도 한도 알림용으로 10분마다 조회하며, 429를 받으면 `Retry-After`만큼 쉽니다. 쓰고 싶지 않으면 설정 → 위젯 탭에서 **"사용량 패널(가장자리)"를 끄세요**(기본은 켜짐).
+
+## 한도 알림
+- 사용한 양이 주간 50%·90%, 5시간 80%를 넘으면 가장자리 사용량 패널이 4초 떠올랐다 들어갑니다(지점마다 그 한도 주기당 한 번). 사용량 패널을 켜 둔 경우에만 동작합니다.
+- 지점 바꾸기(사용한 % 기준): `defaults write io.github.bbongtta.ledge weeklyAlertAt -array -int 70 -int 95`, 5시간은 `fiveHourAlertAt`.
 
 ## 다음 일정 칸의 구글 문서(선택)
 기본은 캘린더(허용 시)만 씁니다. 날짜별 일정을 적은 구글 문서(링크 공유)를 읽게 하려면 `defaults write io.github.bbongtta.ledge scheduleDocID <문서ID>`로 문서 ID를 지정합니다. 본문에 "날짜별 일정"이 있는 문서만 사본으로 저장합니다(`~/Library/Application Support/DockMine/schedule.md`).
@@ -106,9 +112,9 @@ Ledge는 순정 Dock을 화면에서 가리고, 같은 자리에 직접 그린 D
 **Q. 처음 열 때 경고가 떠요 ("확인되지 않은 개발자", "확인할 수 없습니다", "손상되었기 때문에 열 수 없습니다").** Apple 공증을 받지 않은 앱이라 정상이며, 문구는 이렇게 두 가지로 나올 수 있고 해결 방법은 같습니다(설치 단계 참고). 단, zip의 SHA-256이 릴리스 값과 다르면 열지 마세요.
 **Q. 어떤 권한을 줘야 하나요? 안 주면요?** 손쉬운 사용만 사실상 필요합니다. 화면 기록은 창 미리보기에 창 이미지를 보이는 데만 쓰이고, 캘린더는 다음 일정 칸을 켤 때만 묻습니다. 위 권한 표를 보세요.
 
-**Q. 순정 Dock이 사라졌어요 / 안 돌아와요.** 메뉴 막대의 "순정 Dock 복구 (DockMine 종료)"를 쓰거나, 앱이 꺼진 상태라면 `tools/restore-dock.sh`를 실행하세요.
+**Q. 순정 Dock이 사라졌어요 / 안 돌아와요.** 메뉴 막대의 "순정 Dock 복구 (Ledge 종료)"를 쓰거나, 앱이 꺼진 상태라면 `tools/restore-dock.sh`를 실행하세요.
 
-**Q. 어떻게 지우나요?** 메뉴에서 "순정 Dock 복구 (DockMine 종료)"로 종료해 순정 Dock을 되돌린 뒤 `Ledge.app`을 휴지통에 넣습니다. 메뉴의 "로그인 시 자동 실행"을 먼저 꺼 두세요. 남은 설정은 `~/Library/Application Support/DockMine` 폴더를 지우고 `defaults delete io.github.bbongtta.ledge`를 실행하면 모두 사라집니다.
+**Q. 어떻게 지우나요?** 메뉴에서 "순정 Dock 복구 (Ledge 종료)"로 종료해 순정 Dock을 되돌린 뒤 `Ledge.app`을 휴지통에 넣습니다. 메뉴의 "로그인 시 자동 실행"을 먼저 꺼 두세요. 남은 설정은 `~/Library/Application Support/DockMine` 폴더를 지우고 `defaults delete io.github.bbongtta.ledge`를 실행하면 모두 사라집니다.
 
 **Q. 설정을 처음 상태로 돌리고 싶어요.** 앱을 종료한 뒤 `defaults delete io.github.bbongtta.ledge`와 `~/Library/Application Support/DockMine/config.json` 삭제를 하면 다음 실행 때 순정 Dock에서 다시 가져옵니다(Shelf 내용은 `shelf.json`에 따로 있습니다).
 
@@ -131,7 +137,7 @@ MIT(`LICENSE`). `bridge/NowPlaying.m`과 사용량 조회 방식은 ClangNotch(M
 Ledge hides the stock Dock and draws its own in the same place. On first launch it imports the stock Dock's pinned apps and Downloads folder once, then uses its own list. It adds app groups, a Shelf, profiles, Now Playing / next-event / dev-server chips, window previews and a Claude usage panel.
 
 ### What you see on first launch
-- A `dock.rectangle` icon appears in the **menu bar**. Its menu lists profiles, Settings…, Show Dock, Launch at login, Restore stock Dock (quits Ledge) and Quit. If Accessibility is not granted, "⚠ Accessibility permission needed" appears at the top.
+- A `dock.rectangle` icon appears in the **menu bar**. Its menu lists profiles, Settings…, Show Dock, Launch at login, Restore stock Dock (quits Ledge) and Quit Ledge. If Accessibility is not granted, "Accessibility permission needed…" appears at the top with a warning icon.
 - The **Dock** defaults to: bottom of the screen, floating (glass) layout, **auto-hide on**, 48 pt icons. Because auto-hide is on it stays hidden until you move the cursor to the bottom edge; use "Show Dock" in the menu or ⌃⌥D to see it right away.
 - The Dock holds your pinned apps first, then chips such as Now Playing and dev servers, the Downloads folder and the Trash. The profile is named "기본" (Default).
 - Widgets on by default: **Now Playing, dev-server list, usage panel**. **Next event is off.**
@@ -165,7 +171,7 @@ Ledge hides the stock Dock and draws its own in the same place. On first launch 
 | ⌃⌥1 – ⌃⌥9 | switch profile |
 | ⌃⌥D | show/hide the Dock |
 | ⌘, | open Settings |
-| ⌘Q | **closes the Settings window only — it does not quit** (use "Quit" in the menu bar menu) |
+| ⌘Q | **closes the Settings window only — it does not quit** (use "Quit Ledge" in the menu bar menu) |
 | ⌘W | close window |
 
 ### Requirements, install and build
@@ -174,6 +180,8 @@ macOS 26+, Apple silicon (arm64); Xcode command line tools (`swiftc`) to build.
 **Install (prebuilt zip; ad-hoc signed, not notarized).** Unzip `Ledge-<version>.zip` and move `Ledge.app` to `~/Applications` (the first launch from there turns on launch-at-login once; you can turn it off in the menu). Ledge needs macOS 26+, so on macOS 15+ the Gatekeeper steps are: double-click the app once to trigger the warning, then open System Settings → Privacy & Security, scroll to the bottom, click **"Open Anyway"** and confirm (right-click → Open no longer works for this on macOS 15+). `xattr -d com.apple.quarantine ~/Applications/Ledge.app` is an unofficial alternative — use it only for a source you trust, after comparing `shasum -a 256 Ledge-<version>.zip` with the checksum in the release notes. These steps follow Apple's documentation and are **not yet verified on this author's Mac**.
 
 **Build:** `./build.sh` (output `build/DockMine.app`; `DockMine` is the codename) or `./build.sh --install` (installs to `~/Applications/Ledge.app`). Signing is ad-hoc by default; use `SIGN_IDENTITY="Your Certificate" ./build.sh` to keep Accessibility permission across rebuilds.
+
+**Tests:** `tests/run.sh` runs regression tests for the pure logic (temporary folder only; no windows or Dock settings are touched).
 
 ### Permissions
 Accessibility (window restore, badges, window avoidance, keyboard lock); Screen Recording (optional, window thumbnails — titles only without it); Calendars (optional, off by default); Downloads folder and Finder control (downloads tile, empty Trash). Grant them in System Settings → Privacy & Security. Rebuilding or replacing the app changes the signature and may require granting Accessibility again.
@@ -186,9 +194,14 @@ Ledge only changes `autohide=true` and `autohide-delay=1000` via `defaults` and 
 - It **reads the OAuth token Claude Code already stored**: `~/.claude/.credentials.json` first, otherwise the macOS Keychain item `Claude Code-credentials` (via `/usr/bin/security`). It only reads the token; refreshing it is left to Claude Code.
 - The token is used **only in the `Authorization` header of a request to `https://api.anthropic.com/api/oauth/usage`**. It is not written to disk or logs and not sent anywhere else (see `Sources/Usage.swift`).
 - That endpoint is an **undocumented, unofficial API**. It may change or be blocked without notice, and whether using it fits Anthropic's terms is your call.
-- It polls once a minute only while the panel is open and honors `Retry-After` on HTTP 429. To opt out, turn off **"사용량 패널(가장자리)" (usage panel)** in Settings → Widgets (on by default).
+- It polls once a minute while the panel is open and every 10 minutes while it is closed (for limit alerts), and honors `Retry-After` on HTTP 429. To opt out, turn off **"사용량 패널(가장자리)" (usage panel)** in Settings → Widgets (on by default).
 
-**Optional schedule document:** by default only Calendar (if allowed) is used. To also read a link-shared Google Doc, run `defaults write io.github.bbongtta.ledge scheduleDocID <DOC_ID>`.
+### Limit alerts
+- When usage passes 50% or 90% of the weekly limit, or 80% of the 5-hour limit, the edge usage panel slides out for 4 seconds (once per threshold per limit cycle). Only works while the usage panel is enabled.
+- To change thresholds (percent used): `defaults write io.github.bbongtta.ledge weeklyAlertAt -array -int 70 -int 95`; use `fiveHourAlertAt` for the 5-hour limit.
+
+### Optional schedule document
+By default only Calendar (if allowed) is used. To also read a link-shared Google Doc, run `defaults write io.github.bbongtta.ledge scheduleDocID <DOC_ID>`.
 
 ### FAQ
 - **"Unidentified developer" warning?** Expected for a non-notarized app. macOS 15+: open the app once, then System Settings → Privacy & Security → scroll down → "Open Anyway" → confirm. (Control-click → Open no longer bypasses this on macOS 15+.) `xattr -d com.apple.quarantine ~/Applications/Ledge.app` is an unofficial alternative — use it only for a source you trust, after checking the SHA-256 checksum. Not yet verified on this Mac (macOS 27.0.1); based on Apple's documentation.

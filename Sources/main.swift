@@ -3,15 +3,15 @@ import AppKit
 import ServiceManagement
 import Combine
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem!
     var controllers: [DockController] = []
     var usagePanel: UsagePanelController?
     var widgetBag = Set<AnyCancellable>()
     var signalSources: [DispatchSourceSignal] = []
-    var accessTimer: Timer?
     var badgeTimer: Timer?
     let settingsWindow = SettingsWindowController()
+    private var tookOver = false      // 두 번째 인스턴스는 종료할 때 원복·저장하면 안 된다
 
     func applicationDidFinishLaunching(_ n: Notification) {
         // 1) 가장 먼저: 이전 비정상 종료 복구 / 이미 실행 중인지 확인
@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         }
         // 4) 순정 Dock 숨김 + DockMine Dock 표시
+        tookOver = true
         DockState.hideNative()
         setupStatusItem()
         installMainMenu()
@@ -76,14 +77,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (i, code) in HotKeys.digitCodes.enumerated() {
             HotKeys.register(key: code, id: UInt32(i + 1)) { [weak self] in
                 let ps = DockModel.shared.profiles
-                if i < ps.count { DockModel.shared.switchProfile(ps[i].id); self?.rebuildMenu(); self?.controllers.forEach { $0.show() } }
+                if i < ps.count { DockModel.shared.switchProfile(ps[i].id); self?.controllers.forEach { $0.show() } }
             }
         }
         HotKeys.register(key: HotKeys.keyD, id: 100) { [weak self] in
-            if self?.controllers.contains(where: { $0.shown }) == true { self?.controllers.forEach { $0.hide() } } else { self?.controllers.forEach { $0.show() } }
+            if self?.controllers.contains(where: { $0.shown }) == true { self?.controllers.forEach { $0.hide(byKey: true) } } else { self?.controllers.forEach { $0.show() } }
         }
         badgeTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in DockModel.shared.refreshBadges() }
-        accessTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.rebuildMenu() }
+        badgeTimer?.tolerance = 0.4
         registerLoginItemOnFirstRun()
     }
 
@@ -104,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ n: Notification) {
+        guard tookOver else { return }
         DockModel.shared.snapshotActive(); DockModel.shared.save()
         KeyboardLock.shared.unlock()
         DockState.restore()
@@ -112,15 +114,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: 메뉴 막대 (F1.8)
     func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "DockMine")
-        rebuildMenu()
+        statusItem.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "Ledge")
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
     }
 
-    func rebuildMenu() {
-        let m = NSMenu()
+    /// 메뉴를 열 때만 채운다(프로필·손쉬운 사용·로그인 항목 상태)
+    func menuNeedsUpdate(_ m: NSMenu) {
+        m.removeAllItems()
         if !AXIsProcessTrusted() {
-            let w = NSMenuItem(title: "⚠ 손쉬운 사용 허용 필요", action: #selector(openAccessibility), keyEquivalent: "")
+            let w = NSMenuItem(title: "손쉬운 사용 허용 필요…", action: #selector(openAccessibility), keyEquivalent: "")
             w.target = self
+            w.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "주의")
             m.addItem(w)
             m.addItem(.separator())
         }
@@ -148,13 +154,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         m.addItem(login)
         m.addItem(.separator())
-        let restore = NSMenuItem(title: "순정 Dock 복구 (DockMine 종료)", action: #selector(restoreAndQuit), keyEquivalent: "")
+        let restore = NSMenuItem(title: "순정 Dock 복구 (Ledge 종료)", action: #selector(restoreAndQuit), keyEquivalent: "")
         restore.target = self
         m.addItem(restore)
-        let quit = NSMenuItem(title: "종료", action: #selector(quit), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Ledge 종료", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         m.addItem(quit)
-        statusItem.menu = m
     }
 
     @objc func openAccessibility() {
@@ -162,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc func showDock() { controllers.forEach { $0.show() } }
     @objc func pickProfile(_ sender: NSMenuItem) {
-        if let id = sender.representedObject as? String { DockModel.shared.switchProfile(id); rebuildMenu() }
+        if let id = sender.representedObject as? String { DockModel.shared.switchProfile(id) }
     }
     @objc func openSettings() { settingsWindow.open { NSApp.terminate(nil) } }
     @objc func toggleLogin() {
@@ -170,7 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
             else { try SMAppService.mainApp.register() }
         } catch { NSLog("DockMine 로그인 항목 변경 실패: \(error)") }
-        rebuildMenu()
     }
     @objc func restoreAndQuit() { NSApp.terminate(nil) }     // 종료하면 원복된다
     @objc func quit() { NSApp.terminate(nil) }
@@ -203,7 +207,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               !UserDefaults.standard.bool(forKey: "loginItemInitialized") else { return }
         UserDefaults.standard.set(true, forKey: "loginItemInitialized")
         try? SMAppService.mainApp.register()
-        rebuildMenu()
     }
 }
 

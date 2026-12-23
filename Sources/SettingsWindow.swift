@@ -166,7 +166,7 @@ struct GeneralTab: View {
             Text("단축키").font(.headline)
             Text("⌃⌥1~9  프로필 전환\n⌃⌥D  Dock 보이기/숨기기").font(.callout)
             Divider()
-            Button("순정 Dock 복구 (DockMine 종료)", action: onRestore)
+            Button("순정 Dock 복구 (Ledge 종료)", action: onRestore)
             Spacer()
         }
         .padding(20)

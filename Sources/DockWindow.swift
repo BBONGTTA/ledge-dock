@@ -16,6 +16,8 @@ final class DockController {
     let panel: DockPanel
     let hosting: NSHostingView<DockView>
     private(set) var shown = false
+    private var pointerInside = false
+    private var hiddenByKey = false   // 자동 숨김을 꺼도 ⌃⌥D로 숨긴 상태는 유지한다
     private var showWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
     private var monitors: [Any] = []
@@ -48,7 +50,6 @@ final class DockController {
         panel.sharingType = st.hideFromSharing ? .none : .readOnly
         panel.orderFrontRegardless()
         st.$hideFromSharing.sink { [weak self] h in self?.panel.sharingType = h ? .none : .readOnly }.store(in: &bag)
-        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.updateOverlapFade() }
 
         Publishers.Merge3(model.objectWillChange.map { _ in () }, st.objectWillChange.map { _ in () }, DevServersModel.shared.objectWillChange.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: DispatchQueue.main)
@@ -88,7 +89,8 @@ final class DockController {
         let size = hosting.fittingSize
         guard size.width > 0 else { return }
         updateReserve()
-        if !st.autoHide && !shown { show(animated: false); return }
+        if st.autoHide { hiddenByKey = false }
+        if !st.autoHide && !shown && !hiddenByKey { show(animated: false); return }
         panel.setFrame(shown ? shownFrame(size) : hiddenFrame(size), display: true)
     }
 
@@ -103,15 +105,20 @@ final class DockController {
         case .left: band = NSRect(x: f.minX, y: f.minY, width: t, height: f.height)
         case .right: band = NSRect(x: f.maxX - t, y: f.minY, width: t, height: f.height)
         }
-        reserver.configure(active: st.layout == .fixed && !st.autoHide, band: band, position: st.position)
+        reserver.configure(active: st.layout == .fixed && !st.autoHide && !hiddenByKey, band: band, position: st.position)
     }
 
     func show(animated: Bool = true) {
         hideWork?.cancel()
+        if hiddenByKey { hiddenByKey = false; updateReserve() }
         guard !shown else { return }
         shown = true
+        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.updateOverlapFade() }
+        fadeTimer?.tolerance = 0.1
         TrashModel.shared.refresh()
+        DevServersModel.shared.scanIfEnabled()
         model.refreshBadges()
+        model.objectWillChange.send()   // 숨은 동안 바뀐 앱 파일(삭제·이름)을 보일 때 반영한다
         let size = hosting.fittingSize
         panel.ignoresMouseEvents = false
         NSAnimationContext.runAnimationGroup { c in
@@ -121,10 +128,12 @@ final class DockController {
         }
     }
 
-    func hide() {
+    func hide(byKey: Bool = false) {
         showWork?.cancel()
-        guard st.autoHide, shown, model.uiLocks <= 0 else { return }
+        guard st.autoHide || byKey, shown, model.uiLocks <= 0 else { return }
+        if !st.autoHide { hiddenByKey = true; updateReserve() }
         shown = false
+        fadeTimer?.invalidate(); fadeTimer = nil
         let size = hosting.fittingSize
         panel.ignoresMouseEvents = true
         NSAnimationContext.runAnimationGroup({ c in
@@ -192,7 +201,13 @@ final class DockController {
 
     private func mouseChanged() {
         let loc = NSEvent.mouseLocation
-        guard st.autoHide else { return }
+        guard st.autoHide else {
+            // 항상 보이는 Dock은 show()가 다시 불리지 않아, 커서가 들어올 때 창 목록·아이콘을 새로 그린다
+            let inside = shown && keepZone().contains(loc)
+            if inside && !pointerInside { model.objectWillChange.send() }
+            pointerInside = inside
+            return
+        }
         if !shown {
             if atEdge(loc) {
                 if showWork == nil {

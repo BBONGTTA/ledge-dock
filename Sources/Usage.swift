@@ -28,7 +28,7 @@ final class UsageStore: ObservableObject {
     /// 토큰이 실린 요청이 디스크 캐시에 남지 않게 한다
     private let session = URLSession(configuration: .ephemeral)
 
-    /// 패널이 열릴 때와 열려 있는 동안 1분마다 부른다. 닫혀 있으면 부르지 않는다.
+    /// 패널이 열릴 때와 열려 있는 동안 1분마다, 닫혀 있어도 한도 알림용으로 10분마다 부른다.
     func refresh(force: Bool = false) {
         guard !fetching else { return }
         guard Date().timeIntervalSince(lastFetch) >= minInterval || force && Date().timeIntervalSince(lastFetch) >= 10 else { return }

@@ -185,7 +185,7 @@ enum ScheduleDoc {
                 day = makeDay(Int(ns.substring(with: m.range(at: 1)))!, Int(ns.substring(with: m.range(at: 2)))!)
                 continue
             }
-            if l.hasPrefix("✅") || l.hasPrefix("❌") || l.contains("영양제") { continue }   // 영양제 알림은 독에 띄우지 않는다
+            if l.hasPrefix("✅") || l.hasPrefix("❌") { continue }
             if let m = timeRe.firstMatch(in: l, range: full) {
                 let h = Int(ns.substring(with: m.range(at: 1)))!, mi = Int(ns.substring(with: m.range(at: 2)))!
                 let title = ns.substring(with: m.range(at: 3))

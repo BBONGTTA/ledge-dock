@@ -346,7 +346,13 @@ final class DockModel: ObservableObject {
     }
 
     func addToGroup(_ path: String, group id: String, before: String? = nil) {
-        removeApp(path)
+        // 이미 그 그룹에 있으면 순서만 바꾼다(removeApp을 거치면 2개짜리 그룹이 풀려 앱이 사라진다)
+        if entries.first(where: { $0.id == id })?.group?.apps.contains(path) == true {
+            guard path != before else { return }
+            mutateGroup(id) { $0.apps.removeAll { $0 == path } }
+        } else {
+            removeApp(path)
+        }
         mutateGroup(id) { g in
             if let b = before, let i = g.apps.firstIndex(of: b) { g.apps.insert(path, at: i) } else { g.apps.append(path) }
         }

@@ -35,6 +35,7 @@ final class DockController {
         panel = DockPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 80),
                           styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = hosting
+        panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false      // 유리 질감 자체의 그림자를 쓴다

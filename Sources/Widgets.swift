@@ -84,6 +84,7 @@ final class NowPlayingMonitor: ObservableObject {
         try? commands?.close(); commands = nil
         p?.terminate()
         info = nil
+        quickExits = 0      // 껐다 켜면 다시 시도한다
     }
 
     private func exited(_ ended: Process) {
@@ -157,8 +158,8 @@ enum ScheduleDoc {
     static func items(now: Date = Date()) -> [Item] {
         guard let text = try? String(contentsOf: cacheURL, encoding: .utf8) else { return [] }
         let cal = Calendar.current
-        let dateRe = try! NSRegularExpression(pattern: #"^(\d{1,2})월\s*(\d{1,2})일"#)
-        let timeRe = try! NSRegularExpression(pattern: #"^(\d{1,2}):(\d{2})\s+(.+)$"#)
+        let dateRe = try! NSRegularExpression(pattern: #"^([0-9]{1,2})월\s*([0-9]{1,2})일"#)
+        let timeRe = try! NSRegularExpression(pattern: #"^([0-9]{1,2}):([0-9]{2})\s+(.+)$"#)
         let allDayRe = try! NSRegularExpression(pattern: #"^종일\s+(.+)$"#)
         var out: [Item] = []
         var section = ""            // "daily" 또는 "dates"

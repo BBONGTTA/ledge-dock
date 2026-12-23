@@ -75,7 +75,7 @@ struct UsageRing: View {
             Text(label).font(.system(size: 8)).foregroundStyle(.secondary)
             Text(info?.resetsAt == nil ? "–" : remaining(info?.resetsAt)).font(.system(size: 8).monospacedDigit()).foregroundStyle(.secondary)
             if showClock, let d = info?.resetsAt {
-                Text("\(d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute())) 리셋").font(.system(size: 8).monospacedDigit()).foregroundStyle(.secondary)
+                Text(String(format: "%02d:%02d 리셋", Calendar.current.component(.hour, from: d), Calendar.current.component(.minute, from: d))).font(.system(size: 8).monospacedDigit()).foregroundStyle(.secondary)
             }
         }
         .frame(width: 44)
@@ -95,6 +95,10 @@ struct UsagePanelView: View {
                 .opacity(u.stale ? 0.45 : 1)
             UsageRing(label: "5시간", info: u.five, dim: u.stale, showClock: true)
             UsageRing(label: "주간", info: u.week, dim: u.stale)
+            if let e = u.error {
+                Text(e).font(.system(size: 10)).foregroundStyle(.orange).multilineTextAlignment(.center)
+                    .frame(width: 56).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
         .help(u.error ?? "")
@@ -124,6 +128,7 @@ final class UsagePanelController {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 160),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = hosting
+        panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -165,7 +170,7 @@ final class UsagePanelController {
     private func mouseChanged() {
         let loc = NSEvent.mouseLocation
         if !shown {
-            if atEdge(loc) {
+            if atEdge(loc), st.isOn(.usage) {
                 if showWork == nil {
                     let w = DispatchWorkItem { [weak self] in
                         guard let self else { return }

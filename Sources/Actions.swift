@@ -123,7 +123,23 @@ extension Actions {
         let names = list.prefix(8).map { "· " + $0.lastPathComponent }.joined(separator: "\n") + (list.count > 8 ? "\n… 외 \(list.count - 8)개" : "")
         guard Prompt.confirm("바탕화면 파일 \(list.count)개를 휴지통으로 옮길까요?",
                              "설치 파일 \(inst)개, 스크린샷·화면 기록 \(list.count - inst)개\n휴지통에서 되돌릴 수 있습니다.\n\n\(names)", ok: "휴지통으로") else { return }
-        NSWorkspace.shared.recycle(list) { _, _ in DispatchQueue.main.async { TrashModel.shared.refresh() } }
+        recycle(list)
+    }
+}
+
+extension Actions {
+    /// 휴지통으로 옮기고, 못 옮긴 것이 있으면 알려 준다
+    static func recycle(_ urls: [URL]) {
+        NSWorkspace.shared.recycle(urls) { _, error in
+            DispatchQueue.main.async {
+                TrashModel.shared.refresh()
+                guard let error else { return }
+                let a = NSAlert(error: error)
+                a.messageText = "휴지통으로 옮기지 못했습니다"
+                NSApp.activate(ignoringOtherApps: true)
+                a.runModal()
+            }
+        }
     }
 }
 

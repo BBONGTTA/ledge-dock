@@ -590,7 +590,7 @@ struct TrashTile: View {
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { NSWorkspace.shared.recycle([url]) { _, _ in DispatchQueue.main.async { TrashModel.shared.refresh() } } }
+                    if let url { DispatchQueue.main.async { Actions.recycle([url]) } }
                 }
             }
             return true

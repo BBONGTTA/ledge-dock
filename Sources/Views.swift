@@ -106,6 +106,23 @@ struct DockLock: ViewModifier {
     }
 }
 
+/// 팝업은 별도 창이라 '화면 공유에서 숨김' 설정을 창마다 따로 걸어야 한다
+struct HideFromSharing: ViewModifier {
+    @ObservedObject var st = DockSettings.shared
+    func body(content: Content) -> some View { content.background(SharingType(hidden: st.hideFromSharing)) }
+
+    private struct SharingType: NSViewRepresentable {
+        let hidden: Bool
+        func makeNSView(context: Context) -> Probe { Probe() }
+        func updateNSView(_ v: Probe, context: Context) { v.hidden_ = hidden; v.apply() }
+        final class Probe: NSView {
+            var hidden_ = false
+            func apply() { window?.sharingType = hidden_ ? .none : .readOnly }
+            override func viewDidMoveToWindow() { apply() }
+        }
+    }
+}
+
 struct DockDivider: View {
     @ObservedObject var model = DockModel.shared
     @ObservedObject var st = DockSettings.shared
@@ -331,7 +348,7 @@ struct GroupTile: View {
             return NSItemProvider(object: group.id as NSString)
         }
         .onDrop(of: [.fileURL, .text], delegate: ReorderDelegate(targetID: group.id, isGroup: true, isEntry: true, model: model))
-        .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) { GroupCard(group: group, items: items, close: { open = false }) }
+        .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) { GroupCard(group: group, items: items, close: { open = false }).modifier(HideFromSharing()) }
         .contextMenu {
             Button("이름 바꾸기…") {
                 model.uiLocks += 1
@@ -434,7 +451,7 @@ struct ShelfTile: View {
             }
             return true
         }
-        .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) { ShelfCard() }
+        .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) { ShelfCard().modifier(HideFromSharing()) }
         .contextMenu {
             Button("비우기…") {
                 model.uiLocks += 1
@@ -518,7 +535,7 @@ struct DownloadsTile: View {
             withAnimation(.easeOut(duration: 0.22)) { offset = st.position.bounce }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { withAnimation(.easeIn(duration: 0.22)) { offset = .zero } }
         }
-        .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) { DownloadsCard(dl: dl) }
+        .popover(isPresented: $open, arrowEdge: st.position.popoverEdge) { DownloadsCard(dl: dl).modifier(HideFromSharing()) }
     }
 }
 

@@ -397,7 +397,7 @@ struct NowPlayingWidget: View {
             .onTapGesture { np.toggle() }
             .onLongPressGesture(minimumDuration: 0.5) { card = true }          // 길게 누르면 카드로 확장(F5.4)
             .modifier(DockLock(active: card))
-            .popover(isPresented: $card, arrowEdge: st.position.popoverEdge) { NowPlayingCard() }
+            .popover(isPresented: $card, arrowEdge: st.position.popoverEdge) { NowPlayingCard().modifier(HideFromSharing()) }
             .gesture(DragGesture(minimumDistance: 20).onEnded { g in
                 let d = abs(g.translation.width) >= abs(g.translation.height) ? g.translation.width : g.translation.height
                 if d < 0 { np.next() } else { np.prev() }
@@ -474,6 +474,7 @@ struct DevServersWidget: View {
                     if m.servers.isEmpty { Text("열린 서버 없음").foregroundStyle(.secondary).padding(8) }
                 }
                 .frame(width: 220).padding(6)
+                .modifier(HideFromSharing())
             }
     }
 }

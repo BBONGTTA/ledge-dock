@@ -111,6 +111,7 @@ struct WindowPreviewModifier: ViewModifier {
                 if let app = item.app {
                     PreviewCard(app: app, loader: loader) { open = false }
                         .onHover { overCard = $0; if !$0 { closeSoon() } }
+                        .modifier(HideFromSharing())
                 }
             }
     }

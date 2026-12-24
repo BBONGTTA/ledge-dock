@@ -45,16 +45,25 @@ final class WindowReserver {
         wsObservers = []
     }
 
-    private func attach(_ app: NSRunningApplication) {
+    private func attach(_ app: NSRunningApplication, attempt: Int = 1) {
         let pid = app.processIdentifier
         guard pid != getpid(), observers[pid] == nil else { return }
         var obs: AXObserver?
         guard AXObserverCreate(pid, axReserveCallback, &obs) == .success, let obs else { return }
         let el = AXUIElementCreateApplication(pid)
         let me = Unmanaged.passUnretained(self).toOpaque()
-        for n in Self.notes { AXObserverAddNotification(obs, el, n as CFString, me) }
+        for n in Self.notes where AXObserverAddNotification(obs, el, n as CFString, me) == .cannotComplete {
+            // 막 켜진 앱은 아직 응답하지 않는다. 등록된 것으로 치지 않고 잠시 뒤 다시 한다
+            guard attempt < 4 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                if let self, self.active, !app.isTerminated { self.attach(app, attempt: attempt + 1) }
+            }
+            return
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
         observers[pid] = obs
+        // 다시 등록하는 사이에 열린 창도 맞춘다
+        if attempt > 1 { Actions.axWindows(pid).forEach { clamp($0) } }
     }
 
     private func detach(_ pid: pid_t) {

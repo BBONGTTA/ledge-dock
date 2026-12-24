@@ -54,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // 4) 순정 Dock 숨김 + DockMine Dock 표시
         tookOver = true
+        // 응답 없는 앱에 거는 AX 호출이 Dock을 멈추지 않게 한다(시스템 전체 요소에 걸면 이 프로세스 전체에 적용)
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1)
         DockState.hideNative()
         setupStatusItem()
         installMainMenu()
@@ -201,9 +203,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = main
     }
 
-    /// ~/Applications에 설치된 상태에서 처음 실행할 때만 로그인 시 자동 실행을 켠다
+    /// 응용 프로그램 폴더에 설치된 상태에서 처음 실행할 때만 로그인 시 자동 실행을 켠다
     func registerLoginItemOnFirstRun() {
-        guard Bundle.main.bundlePath.hasPrefix(NSHomeDirectory() + "/Applications"),
+        let path = Bundle.main.bundlePath
+        guard path.hasPrefix("/Applications/") || path.hasPrefix(NSHomeDirectory() + "/Applications/"),
               !UserDefaults.standard.bool(forKey: "loginItemInitialized") else { return }
         UserDefaults.standard.set(true, forKey: "loginItemInitialized")
         try? SMAppService.mainApp.register()

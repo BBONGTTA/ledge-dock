@@ -13,13 +13,15 @@ struct DockItem: Identifiable {
 }
 
 final class IconCache {
-    static var cache: [String: NSImage] = [:]
+    /// 다운로드 파일마다 하나씩 늘어나므로 개수를 묶는다
+    private static let cache: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 300; return c }()
     static func icon(_ path: String) -> NSImage {
-        if let i = cache[path] { return i }
+        if let i = cache.object(forKey: path as NSString) { return i }
         let i = NSWorkspace.shared.icon(forFile: path)
-        cache[path] = i
+        cache.setObject(i, forKey: path as NSString)
         return i
     }
+    static func forget(_ path: String) { cache.removeObject(forKey: path as NSString) }
 }
 
 // MARK: 앱 줄의 칸 / 앱 그룹 / 프로필
@@ -476,6 +478,9 @@ final class DownloadsModel: ObservableObject {
     @Published var accessible = true
     private var source: DispatchSourceFileSystemObject?
     private var timer: Timer?
+    private var scanning = false
+    private var rescan = false
+    private var dates: [String: Date] = [:]
 
     init() {
         refresh()
@@ -494,19 +499,41 @@ final class DownloadsModel: ObservableObject {
         source = s
     }
 
+    /// 메인에서만 부른다. 훑는 중에 또 불리면 끝난 뒤 한 번만 다시 훑는다.
     func refresh() {
+        if scanning { rescan = true; return }
+        scanning = true
+        let folder = folder
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let list = Self.scan(folder)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.scanning = false
+                self.apply(list)
+                if self.rescan { self.rescan = false; self.refresh() }
+            }
+        }
+    }
+
+    private static func scan(_ folder: URL) -> [DLFile]? {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isHiddenKey]
         guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
-                                                                      options: [.skipsHiddenFiles]) else {
-            if accessible { accessible = false }
-            return
-        }
-        if !accessible { accessible = true }
-        let list = urls.compactMap { u -> DLFile? in
+                                                                      options: [.skipsHiddenFiles]) else { return nil }
+        return urls.compactMap { u -> DLFile? in
             let v = try? u.resourceValues(forKeys: Set(keys))
             return DLFile(id: u, url: u, name: u.lastPathComponent, date: v?.contentModificationDate ?? .distantPast,
                           size: v?.fileSize ?? 0, temp: Self.tempExt.contains(u.pathExtension.lowercased()))
         }.sorted { $0.date > $1.date }
+    }
+
+    private func apply(_ result: [DLFile]?) {
+        guard let list = result else {
+            if accessible { accessible = false }
+            return
+        }
+        if !accessible { accessible = true }
+        for f in list where dates[f.url.path] != f.date { IconCache.forget(f.url.path) }
+        dates = Dictionary(list.map { ($0.url.path, $0.date) }, uniquingKeysWith: { a, _ in a })
         let now = list.contains { $0.temp }
         if inProgress && !now { finishedTick += 1 }
         if inProgress != now { inProgress = now }

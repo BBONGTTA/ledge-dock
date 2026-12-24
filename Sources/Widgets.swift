@@ -212,6 +212,7 @@ final class NextEventModel: ObservableObject {
     private var started = false
     private var calendarOK = false
     private var tickCount = 0
+    private var storeObserver: NSObjectProtocol?
 
     func sync() {
         if DockSettings.shared.isOn(.calendar) { start() } else { timer?.invalidate(); timer = nil; started = false; state = .off }
@@ -230,7 +231,11 @@ final class NextEventModel: ObservableObject {
         store.requestFullAccessToEvents { [weak self] ok, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
-                if ok { NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: self.store, queue: .main) { _ in self.reload() } }
+                if ok && self.storeObserver == nil {
+                    self.storeObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: self.store, queue: .main) { _ in
+                        if self.started { self.reload() }
+                    }
+                }
                 self.reload()
             }
         }
